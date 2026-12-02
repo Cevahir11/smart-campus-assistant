@@ -35,3 +35,20 @@ def test_courses_and_locations():
     assert norms("1500 TL burs", "COURSE") == []
     assert norms("B-204 yerine Amfi 3 salonunda", "LOCATION") == ["B-204", "Amfi 3"]
     assert norms("Konferans Salonu'nda", "LOCATION") == ["Konferans Salonu"]
+
+
+def test_year_inference_points_forward():
+    # a year-less date months before the reference means next year; a recent one keeps this year
+    assert norms("Şenlik 20-22 Mayıs tarihlerinde", "DATE") == ["2027-05-20", "2027-05-22"]
+    assert norms("Başvurular 25 Ekim'de kapandı", "DATE") == ["2026-10-25"]
+
+
+def test_dotted_time_with_suffix():
+    assert norms("Seminer 15.45'te başlayacak", "TIME") == ["15:45"]
+    assert norms("Kayıtlar 09.00'dan itibaren", "TIME") == ["09:00"]
+    assert norms("not ortalaması 3.50", "TIME") == []
+
+
+def test_free_form_venue_needs_locative():
+    assert norms("Tören Mimarlık Fakültesi Bahçesi'nde yapılacak", "LOCATION") == ["Mimarlık Fakültesi Bahçesi"]
+    assert norms("Kariyer Merkezi'nin düzenlediği etkinlik", "LOCATION") == []

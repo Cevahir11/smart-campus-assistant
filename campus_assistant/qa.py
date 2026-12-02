@@ -153,6 +153,18 @@ class QAEngine:
     def reindex(self):
         self.retriever = Retriever(self.records)
         self.by_id = {r["id"]: r for r in self.records}
+        self.departments = sorted({r["department"] for r in self.records if r.get("department")}, key=len,
+                                  reverse=True)
+        self.dept_filter = None
+
+    def department_in(self, question: str):
+        """Department named in the question ("Bilgisayar Mühendisliği'nin sınavı ...", "fizik bölümü ...")."""
+        fq = fold(question)
+        for d in self.departments:  # longest names first, so "Kimya Mühendisliği" wins over "Kimya"
+            fd = fold(d)
+            if fd in fq or (len(fd.split()) > 1 and fd.split()[0] in fq.split() and "bolum" in fq):
+                return d
+        return None
 
     def add(self, rec):
         self.records.append(rec)
@@ -166,6 +178,8 @@ class QAEngine:
         for r, sim in zip(self.records, sims):
             f = r.get("fields", {})
             if p.course and f.get("course") != p.course:
+                continue
+            if self.dept_filter and r.get("department") != self.dept_filter:
                 continue
             s = float(sim) + 0.4 * self.retriever.subject_overlap(r, q_tokens)
             if r["category"] in p.categories:
@@ -185,11 +199,12 @@ class QAEngine:
     # ------------------------------------------------------------------ answering
     def answer(self, question: str, mode: str = "rules") -> dict:
         p = self.parser.parse(question, self.today)
-        if p.ask == "list":
-            res = self._answer_list(p)
-        else:
-            res = self._answer_single(p)
-        res["parsed"] = p.to_dict()
+        self.dept_filter = self.department_in(question)
+        try:
+            res = self._answer_list(p) if p.ask == "list" else self._answer_single(p)
+        finally:
+            dept, self.dept_filter = self.dept_filter, None
+        res["parsed"] = p.to_dict() | {"department": dept}
         res["mode"] = "rules"
         if mode == "llm" and self.llm is not None:
             llm_text = self._llm_answer(p, res)
@@ -200,7 +215,8 @@ class QAEngine:
     def _src(self, r):
         f = r.get("fields", {})
         return {"id": r["id"], "title": r["title"], "category": r["category"], "published": r["published"],
-                "date": f.get("date"), "source": r.get("source")}
+                "date": f.get("date"), "source": r.get("source"), "department": r.get("department"),
+                "url": r.get("url")}
 
     def _fmt_d(self, iso, lang):
         return format_date(date.fromisoformat(iso), lang) if iso else ""

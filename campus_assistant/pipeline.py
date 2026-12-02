@@ -65,7 +65,7 @@ class AnnouncementProcessor:
         ref = date.fromisoformat(published)
         rec = {"id": raw.get("id"), "source": raw.get("source", "unknown"), "published": published,
                "title": title, "text": text, "lang": raw.get("lang") or detect_lang(f"{title} {text}"),
-               "url": raw.get("url")}
+               "url": raw.get("url"), "department": raw.get("department"), "kind": raw.get("kind")}
 
         probs = self.classifier.predict_proba([doc_text(rec)])[0]
         cat = max(probs, key=probs.get)

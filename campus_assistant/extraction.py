@@ -47,6 +47,8 @@ RE_TIME_DOT = re.compile(r"(?i)(?:saat|saati)\s*:?\s*([01]?\d|2[0-3])\.([0-5]\d)
 RE_TIME_HOUR_TR = re.compile(r"(?i)(?:saat|saati)\s+([01]?\d|2[0-3])['’](?:da|de|ta|te)\b")
 RE_TIME_AFTERNOON_TR = re.compile(r"(?i)öğleden sonra\s+(?:saat\s+)?([1-9]|1[01])['’](?:da|de|ta|te)\b")
 RE_TIME_AMPM = re.compile(r"(?i)\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b")
+# "17.30'da", "09.00’dan": dotted time directly followed by a Turkish case suffix (no "saat" needed)
+RE_TIME_DOT_SUFFIX = re.compile(r"(?<![\d.])([01]?\d|2[0-3])\.([0-5]\d)['’](?:da|de|ta|te|dan|den|tan|ten|a|e)\b")
 
 RE_COURSE = re.compile(r"\b([A-ZÇĞİÖŞÜ]{2,4})\s?(\d{3})(?![\d])")
 COURSE_STOP = {"TL", "SAAT", "NO", "TEL", "AM", "PM", "GPA", "TC", "ID"}
@@ -62,6 +64,13 @@ RE_LOC = [
     re.compile(r"\b(?:Derslik|Salon|Room|Classroom)\s+([A-Z]?\d{2,3})\b"),  # Derslik 204
 ]
 RE_GAZ = re.compile("|".join(re.escape(g) for g in sorted(GAZETTEER, key=len, reverse=True)))
+# Free-form venue: 1–4 capitalised words + a venue head noun, followed by a LOCATIVE suffix
+# ("Kampüs Açık Hava Tiyatrosu'nda", "Fen Fakültesi amfilerinde"). Requiring the locative keeps out
+# organisers such as "Kariyer Merkezi'nin düzenlediği".
+_CAP = r"[A-ZÇĞİÖŞÜ][a-zçğıöşüâîû]+"
+_HEAD = (r"(?:Tiyatrosu|Salonu|Salonları|salonları|Amfisi|Amfileri|amfileri|Binası|binası|Merkezi|"
+         r"Kütüphanesi|Bahçesi|Kampüsü|Stadyumu|Spor Salonu)")
+RE_FREE_LOC = re.compile(rf"((?:[A-ZÇĞİÖŞÜ]\s)?(?:{_CAP}\s){{1,5}}{_HEAD})(?:['’]?n?(?:da|de|ta|te))\b")
 
 
 def _mk_date(y, m, d):
@@ -71,14 +80,18 @@ def _mk_date(y, m, d):
         return None
 
 
+PAST_WINDOW_DAYS = 60  # a year-less date up to ~2 months before publication still means that year
+
+
 def _infer_year(month: int, day: int, ref: date) -> int:
-    """Pick the year that puts the date closest to the reference date."""
-    best = None
+    """Year for a date written without one. Announcements mostly point forward, so take the
+    first occurrence that is not more than PAST_WINDOW_DAYS before the reference date
+    ("15-17 Mayıs" in a November notice means next May, not last May)."""
     for y in (ref.year - 1, ref.year, ref.year + 1):
         cand = _mk_date(y, month, day)
-        if cand and (best is None or abs((cand - ref).days) < abs((best - ref).days)):
-            best = cand
-    return best.year if best else ref.year
+        if cand and (cand - ref).days >= -PAST_WINDOW_DAYS:
+            return y
+    return ref.year
 
 
 def _overlaps(span, taken):
@@ -152,6 +165,8 @@ class RuleExtractor:
             add("TIME", m.start(), m.end(), f"{int(m.group(1)):02d}:{m.group(2)}")
         for m in RE_TIME_DOT.finditer(text):
             add("TIME", m.start(1), m.end(2), f"{int(m.group(1)):02d}:{m.group(2)}")
+        for m in RE_TIME_DOT_SUFFIX.finditer(text):
+            add("TIME", m.start(1), m.end(2), f"{int(m.group(1)):02d}:{m.group(2)}")
         for m in RE_TIME_HOUR_TR.finditer(text):
             add("TIME", m.start(1), m.end(1), f"{int(m.group(1)):02d}:00")
         for m in RE_TIME_AFTERNOON_TR.finditer(text):
@@ -172,6 +187,14 @@ class RuleExtractor:
         for rx in RE_LOC:
             for m in rx.finditer(text):
                 add("LOCATION", m.start(), m.end(), normalize_location(m.group(0)))
+        for m in RE_FREE_LOC.finditer(text):
+            s, name = m.start(1), m.group(1)
+            words = name.split()
+            # a capitalised sentence opener ("Tören Mimarlık Fakültesi Bahçesi'nde") is not part of the venue
+            if len(words) >= 3 and (s == 0 or text[:s].rstrip().endswith((".", "!", "?", ":", "\n"))):
+                s += len(words[0]) + 1
+                name = " ".join(words[1:])
+            add("LOCATION", s, m.end(1), name)
 
         ents.sort(key=lambda e: e.start)
         return ents

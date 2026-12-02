@@ -10,7 +10,7 @@ const EXAMPLES = ["Bu hafta sınav var mı?", "Yarın etkinlik var mı?", "CENG 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return `${d} ${TR_MONTHS[m - 1]} ${y}`; };
-let state = { category: "", q: "", upcoming: false };
+let state = { category: "", q: "", upcoming: false, department: "" };
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -37,7 +37,7 @@ function card(r) {
   if (f.location) facts.push(`📍 ${esc(f.location)}${f.old_location ? ` (önceki: ${esc(f.old_location)})` : ""}`);
   return `<article class="card" id="card-${esc(r.id)}" style="--c: var(--${r.category})">
     <div class="metaline"><span class="badge" style="--c: var(--${r.category})">${CAT_TR[r.category] || r.category}</span>
-      ${esc(SRC_TR[r.source] || r.source)} · yayın ${fmtDate(r.published)} · güven ${(r.confidence * 100).toFixed(0)}% · ${esc(r.id)}</div>
+      ${r.department ? `🏛 ${esc(r.department)}` : esc(SRC_TR[r.source] || r.source)} · yayın ${fmtDate(r.published)} · güven ${(r.confidence * 100).toFixed(0)}% · ${esc(r.id)}</div>
     <h4>${esc(r.title)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener" title="Orijinal duyuru">↗</a>` : ""}</h4>
     <div class="summary">${esc(r.summary)}</div>
     <div class="facts">${facts.map((x) => `<span class="fact">${x}</span>`).join("")}</div>
@@ -46,7 +46,8 @@ function card(r) {
 }
 
 async function loadList() {
-  const p = new URLSearchParams({ category: state.category, q: state.q, upcoming: state.upcoming ? "1" : "" });
+  const p = new URLSearchParams({ category: state.category, q: state.q, upcoming: state.upcoming ? "1" : "",
+                                  department: state.department });
   const rows = await api(`/api/announcements?${p}`);
   $("#list").innerHTML = rows.length ? rows.map(card).join("") : `<p class="legend">Duyuru bulunamadı.</p>`;
 }
@@ -61,8 +62,8 @@ function addMsg(html, who = "bot") {
 }
 
 async function focusCard(id) {
-  state = { category: "", q: "", upcoming: false };
-  $("#search").value = ""; $("#upcoming").checked = false; renderFilters();
+  state = { category: "", q: "", upcoming: false, department: "" };
+  $("#search").value = ""; $("#upcoming").checked = false; $("#dept").value = ""; renderFilters();
   await loadList();
   const el = document.getElementById(`card-${id}`);
   if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2000); }
@@ -76,6 +77,7 @@ async function ask(question) {
     const seen = new Set();
     const srcs = res.sources.filter((s) => !seen.has(s.id) && seen.add(s.id)).slice(0, 8);
     pending.innerHTML = esc(res.answer) +
+      (res.parsed && res.parsed.department ? `<div class="tag">🏛 ${esc(res.parsed.department)} duyurularında arandı</div>` : "") +
       (srcs.length ? `<div class="src">Kaynaklar: ${srcs.map((s) => `<a data-id="${esc(s.id)}">${esc(s.title)}</a>`).join(" · ")}</div>` : "") +
       `<div class="tag">${res.mode === "llm" ? "LLM (Claude) cevabı" : "Kural tabanlı cevap"}</div>`;
     pending.querySelectorAll("a[data-id]").forEach((a) => a.addEventListener("click", () => focusCard(a.dataset.id)));
@@ -100,6 +102,13 @@ async function init() {
   const s = await api("/api/stats");
   $("#meta").innerHTML = `${s.total} duyuru · Referans tarih: <b>${fmtDate(s.today)}</b><br>Sınıflandırıcı: ${esc(s.classifier)} · Çıkarım: ${esc(s.extractor)}`;
   if (s.llm_available) { $("#llmMode").disabled = false; }
+  const depts = Object.entries(s.departments || {});
+  if (depts.length) {
+    $("#dept").innerHTML = `<option value="">Tüm bölümler (${depts.length})</option>` +
+      depts.map(([d, n]) => `<option value="${esc(d)}">${esc(d)} (${n})</option>`).join("");
+    $("#dept").value = state.department;
+    $("#dept").hidden = false;
+  }
   $("#examples").innerHTML = EXAMPLES.map((e) => `<button class="chip">${esc(e)}</button>`).join("");
   $("#examples").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
   renderFilters();
@@ -110,6 +119,7 @@ $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); const q = 
 let t;
 $("#search").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; loadList(); }, 250); });
 $("#upcoming").addEventListener("change", (e) => { state.upcoming = e.target.checked; loadList(); });
+$("#dept").addEventListener("change", (e) => { state.department = e.target.value; loadList(); });
 $("#openAdd").addEventListener("click", () => { $("#analysis").innerHTML = ""; $("#addDialog").showModal(); });
 $("#analyzeBtn").addEventListener("click", async () => {
   try { renderAnalysis(await api("/api/analyze", { method: "POST", body: JSON.stringify({ title: $("#addTitle").value, text: $("#addText").value }) })); }

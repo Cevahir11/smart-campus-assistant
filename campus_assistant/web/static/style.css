@@ -34,7 +34,7 @@ h2 { font-size: 16px; margin: 0; }
 .chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
 .chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .ask { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
-input, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+input, textarea, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .ask input { flex: 1; }
 button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
 button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
@@ -58,3 +58,4 @@ dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--p
 mark { background: #fde68a; color: #1d2433; border-radius: 3px; padding: 0 2px; }
 .ent-DATE { background: #fde68a; } .ent-TIME { background: #bbf7d0; } .ent-LOCATION { background: #bfdbfe; } .ent-COURSE { background: #fecaca; }
 .legend { font-size: 12px; color: var(--muted); }
+#dept { max-width: 220px; }

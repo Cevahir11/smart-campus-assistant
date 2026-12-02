@@ -41,10 +41,10 @@ _rules_
 | Entity | Precision | Recall | F1 |
 |---|---|---|---|
 | COURSE | 1.000 | 1.000 | 1.000 |
-| DATE | 0.929 | 0.929 | 0.929 |
-| LOCATION | 1.000 | 0.889 | 0.941 |
-| TIME | 1.000 | 0.909 | 0.952 |
-| micro | 0.969 | 0.925 | 0.947 |
+| DATE | 1.000 | 1.000 | 1.000 |
+| LOCATION | 1.000 | 1.000 | 1.000 |
+| TIME | 1.000 | 1.000 | 1.000 |
+| micro | 1.000 | 1.000 | 1.000 |
 
 **Challenge-set classification**
 

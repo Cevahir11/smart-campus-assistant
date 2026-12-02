@@ -51,10 +51,13 @@ class AssistantService:
         res["llm_available"] = self.llm is not None
         return res
 
-    def list(self, category: str | None = None, q: str | None = None, upcoming: bool = False, limit: int = 200):
+    def list(self, category: str | None = None, q: str | None = None, upcoming: bool = False, limit: int = 200,
+             department: str | None = None):
         recs = self.records
         if category:
             recs = [r for r in recs if r["category"] == category]
+        if department:
+            recs = [r for r in recs if r.get("department") == department]
         if q:
             fq = fold(q)
             recs = [r for r in recs if fq in fold(f"{r['title']} {r['text']}")]
@@ -85,7 +88,40 @@ class AssistantService:
         counts = {}
         for r in self.records:
             counts[r["category"]] = counts.get(r["category"], 0) + 1
+        depts = {}
+        for r in self.records:
+            if r.get("department"):
+                depts[r["department"]] = depts.get(r["department"], 0) + 1
         return {"total": len(self.records), "by_category": counts, "today": self.today.isoformat(),
+                "departments": dict(sorted(depts.items())), "feed": self.feed,
                 "llm_available": self.llm is not None, "classifier": getattr(self.processor.classifier, "name", "?"),
                 "extractor": getattr(self.processor.extractor, "name", "?"),
                 "categories_tr": CATEGORY_TR, "categories_en": CATEGORY_EN}
+
+
+class LabelingService:
+    """Backs the /label page: the frozen Test C sample with the model's guess, and label storage."""
+
+    def __init__(self, data_dir: Path, processor: AnnouncementProcessor):
+        from . import labeling
+        self.lab, self.data_dir = labeling, Path(data_dir)
+        recs = {r["id"]: r for r in labeling.gtu_records(self.data_dir)}
+        ids = labeling.test_c_ids(self.data_dir, list(recs.values())) if recs else []
+        self.items = []
+        for i in ids:
+            if i not in recs:
+                continue
+            p = processor.process(recs[i])
+            self.items.append({"id": i, "title": p["title"], "text": p["text"], "department": p.get("department"),
+                               "url": p.get("url"), "kind": p.get("kind"), "guess": p["category"],
+                               "confidence": p["confidence"]})
+
+    def items_for(self, annotator: str) -> dict:
+        done = self.lab.load_labels(self.data_dir, annotator)
+        return {"labels": self.lab.LABELS, "items": self.items, "done": done, "total": len(self.items)}
+
+    def save(self, annotator: str, rec_id: str, label: str) -> dict:
+        if rec_id not in {it["id"] for it in self.items}:
+            raise ValueError("id is not in the Test C sample")
+        self.lab.save_label(self.data_dir, annotator, rec_id, label)
+        return {"ok": True, "done": len(self.lab.load_labels(self.data_dir, annotator))}

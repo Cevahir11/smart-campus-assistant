@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test C Etiketleme</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .wrap { max-width: 860px; margin: 0 auto; padding: 18px 16px 40px; }
+    .who { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 6px 0 16px; }
+    .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+    .item { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+    .item h3 { margin: 4px 0 8px; font-size: 19px; }
+    .item .text { white-space: pre-wrap; line-height: 1.5; max-height: 42vh; overflow-y: auto; }
+    .guess { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
+    .btns button { text-align: left; }
+    .btns button kbd { opacity: .7; margin-right: 6px; font-size: 12px; }
+    .btns button.chosen { outline: 3px solid var(--accent); }
+    .nav { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; }
+    .help { font-size: 13px; color: var(--muted); margin-top: 18px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1 style="margin:0">Test C etiketleme</h1>
+  <p class="sub" style="margin:4px 0 14px">150 gerçek GTÜ duyurusu · kural: öğrencinin yapması gereken <b>asıl eylem</b> (docs/annotation_guidelines.md)</p>
+  <div class="who">
+    <label for="annotator">Adın:</label>
+    <input id="annotator" placeholder="örn. Helin" autocomplete="name">
+    <button id="start">Başla</button>
+    <a href="/" class="sub">← Asistana dön</a>
+  </div>
+  <div id="main" hidden>
+    <div id="progress" class="sub"></div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="item">
+      <div class="metaline" id="meta"></div>
+      <h3 id="title"></h3>
+      <div class="text" id="text"></div>
+      <div class="guess" id="guess"></div>
+    </div>
+    <div class="btns" id="btns"></div>
+    <div class="nav">
+      <button class="secondary" id="prev">← Önceki</button>
+      <button class="secondary" id="nextOpen">İlk etiketsize git</button>
+      <button class="secondary" id="next">Sonraki →</button>
+    </div>
+    <p class="help">Kısayollar: <b>1–7</b> etiketle ve ilerle · <b>←/→</b> gez. Etiketler <code>data/labels/&lt;adın&gt;.jsonl</code> dosyasına kaydedilir; aynı duyuruyu tekrar etiketlersen son seçim geçerli olur. Uyum (Cohen's κ) için iki kişi aynı örneklemi ayrı ayrı etiketlemeli: <code>python evaluation/agreement.py</code>.</p>
+  </div>
+</div>
+<script>
+const NAMES = { exam: "Sınav", event: "Etkinlik", scholarship: "Burs", cancellation: "Ders iptali",
+  room_change: "Derslik değişikliği", registration: "Kayıt / takvim", other: "Diğer (hiçbiri)" };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let data = null, idx = 0, who = "";
+try { $("#annotator").value = localStorage.getItem("annotator") || ""; } catch (e) {}
+
+async function load() {
+  who = $("#annotator").value.trim();
+  if (!who) { $("#annotator").focus(); return; }
+  try { localStorage.setItem("annotator", who); } catch (e) {}
+  const r = await fetch(`/api/label/items?annotator=${encodeURIComponent(who)}`);
+  data = await r.json();
+  if (!data.total) { $("#main").hidden = false; $("#main").innerHTML = "<p>Etiketlenecek GTÜ duyurusu yok. Önce <code>gtu_tum_bolumler_cek.bat</code> ile duyuruları çekin.</p>"; return; }
+  $("#btns").innerHTML = data.labels.map((l, i) => `<button class="secondary" data-l="${l}"><kbd>${i + 1}</kbd>${NAMES[l]}</button>`).join("");
+  $("#btns").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => choose(b.dataset.l)));
+  $("#main").hidden = false;
+  gotoOpen();
+}
+function gotoOpen() { const i = data.items.findIndex((it) => !data.done[it.id]); idx = i < 0 ? 0 : i; render(); }
+function render() {
+  const it = data.items[idx], n = Object.keys(data.done).length;
+  $("#progress").textContent = `${who} · ${n} / ${data.total} etiketlendi · şu an ${idx + 1}. duyuru`;
+  $("#barFill").style.width = `${(100 * n) / data.total}%`;
+  $("#meta").innerHTML = `${it.department ? "🏛 " + esc(it.department) : ""} · ${esc(it.kind || "")} · ${esc(it.id)}` +
+    (it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener">orijinal ↗</a>` : "");
+  $("#title").textContent = it.title;
+  $("#text").textContent = it.kind === "pdf" ? "(PDF duyurusu: metin yok, başlığa ve gerekirse orijinal dosyaya bakın)" : it.text;
+  $("#guess").textContent = `Modelin tahmini: ${NAMES[it.guess] || it.guess} (%${Math.round(it.confidence * 100)}) — sadece bilgi, kendi kararını ver.`;
+  $("#btns").querySelectorAll("button").forEach((b) => b.classList.toggle("chosen", data.done[it.id] === b.dataset.l));
+}
+async function choose(label) {
+  const it = data.items[idx];
+  const r = await fetch("/api/label", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ annotator: who, id: it.id, label }) });
+  if (!r.ok) { alert((await r.json()).error); return; }
+  data.done[it.id] = label;
+  if (idx < data.items.length - 1) idx++;
+  render();
+}
+$("#start").addEventListener("click", load);
+$("#annotator").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+$("#prev").addEventListener("click", () => { if (idx > 0) { idx--; render(); } });
+$("#next").addEventListener("click", () => { if (idx < data.items.length - 1) { idx++; render(); } });
+$("#nextOpen").addEventListener("click", gotoOpen);
+document.addEventListener("keydown", (e) => {
+  if (!data || document.activeElement === $("#annotator")) return;
+  const k = parseInt(e.key, 10);
+  if (k >= 1 && k <= data.labels.length) choose(data.labels[k - 1]);
+  if (e.key === "ArrowLeft") $("#prev").click();
+  if (e.key === "ArrowRight") $("#next").click();
+});
+</script>
+</body>
+</html>

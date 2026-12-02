@@ -30,6 +30,17 @@ BERTurk 13/42/2026. BERTurk satırı: `python evaluation/midproject.py --with-be
 duyurularını `data/gtu/` klasörüne indirir; `CAMPUS_FEED=gtu python run.py` (veya `baslat_gtu.bat`) asistanı bu
 veriyle açar. Duyuru metinleri GTÜ'ye ait olduğu için depoya eklenmemiştir.
 
+**Ara sunumdan sonra eklenenler (Aralık 2026):**
+- *Bilgi çıkarımı:* yılı yazılmamış tarihler artık ileriye dönük çözülüyor (Kasım'daki "15-17 Mayıs" → gelecek Mayıs),
+  "17.30'da" gibi saatler ve "Kampüs Açık Hava Tiyatrosu'nda" gibi serbest yer adları yakalanıyor. Not: bu hata türleri
+  Test B'de bulunduğu için Test B çıkarım skoru (artık 1.000) iyimserdir; tarafsız ölçüm Test C'de yapılacak.
+- *Bölümler:* GTÜ duyurularında bölüm adı kartlarda görünüyor, bölüme göre filtrelenebiliyor; soruda bölüm adı geçerse
+  ("Fizik bölümünün sınavı ne zaman?") cevap sadece o bölümün duyurularından aranıyor.
+- *Test C etiketleme:* `etiketle.bat` (veya `CAMPUS_FEED=gtu python run.py` → http://127.0.0.1:5000/label) bölümlere
+  dengeli dağılmış, dondurulmuş 150 duyuruluk örneklemi (`data/splits/test_c_ids.json`) 1–7 tuşlarıyla etiketletir
+  (6 kategori + "diğer"). İki kişi ayrı etiketledikten sonra `python evaluation/agreement.py` Cohen's kappa'yı verir;
+  `--gold A B` uzlaşılan etiketleri `data/gtu_test_c.jsonl` dosyasına yazar.
+
 **Ekip:** Helin Saygılı (veri, etiketleme kılavuzu) · Nisanur Kara (research lead, bilgi çıkarımı, hata analizi) ·
 Cevahir Atıcı (sınıflandırıcılar, değerlendirme, depo) · Emre Kılıç (özetleme, soru-cevap, web demo).
 **AI araçları:** Claude (Claude Code) değerlendirme betikleri ve sunum taslakları için kullanıldı.
